@@ -10,7 +10,7 @@ import {
   Result,
   Table,
 } from "antd";
-import { CheckCircleOutlined, HomeOutlined } from "@ant-design/icons";
+import { CheckCircleOutlined, HomeOutlined, PrinterOutlined } from "@ant-design/icons";
 import { obtenerVentaPorId, type VentaResponse } from "~/components/api/VentasApi";
 
 const { Title, Text } = Typography;
@@ -38,6 +38,21 @@ export default function ConfirmacionVenta() {
     cargarVenta();
   }, [id]);
 
+  // Función para calcular el precio sin IVA
+  const calcularPrecioSinIVA = (precioConIVA: number) => {
+    return precioConIVA / 1.19;
+  };
+
+  // Función para calcular el IVA
+  const calcularIVA = (precioConIVA: number) => {
+    return precioConIVA - calcularPrecioSinIVA(precioConIVA);
+  };
+
+  // Función para imprimir la boleta
+  const imprimirBoleta = () => {
+    window.print();
+  };
+
   if (loading) {
     return (
       <div className="flex justify-center items-center h-screen">
@@ -60,6 +75,15 @@ export default function ConfirmacionVenta() {
     );
   }
 
+  const subtotalSinIVA = venta.detalles.reduce(
+    (sum, detalle) => sum + calcularPrecioSinIVA(detalle.subtotal),
+    0
+  );
+  const totalIVA = venta.detalles.reduce(
+    (sum, detalle) => sum + calcularIVA(detalle.subtotal),
+    0
+  );
+
   const columns = [
     {
       title: "Libro",
@@ -75,17 +99,33 @@ export default function ConfirmacionVenta() {
       title: "Cantidad",
       dataIndex: "cantidad",
       key: "cantidad",
+      align: "center" as const,
     },
     {
-      title: "Precio Unit.",
-      dataIndex: "precioUnitario",
-      key: "precioUnitario",
-      render: (precio: number) => `$${precio.toLocaleString("es-CL")}`,
+      title: "Precio Unit. (sin IVA)",
+      key: "precioSinIVA",
+      align: "right" as const,
+      render: (_: any, record: any) => 
+        `$${calcularPrecioSinIVA(record.precioUnitario).toLocaleString("es-CL", {
+          minimumFractionDigits: 0,
+          maximumFractionDigits: 0,
+        })}`,
+    },
+    {
+      title: "IVA (19%)",
+      key: "iva",
+      align: "right" as const,
+      render: (_: any, record: any) => 
+        `$${calcularIVA(record.precioUnitario * record.cantidad).toLocaleString("es-CL", {
+          minimumFractionDigits: 0,
+          maximumFractionDigits: 0,
+        })}`,
     },
     {
       title: "Subtotal",
       dataIndex: "subtotal",
       key: "subtotal",
+      align: "right" as const,
       render: (subtotal: number) => `$${subtotal.toLocaleString("es-CL")}`,
     },
   ];
@@ -97,34 +137,111 @@ export default function ConfirmacionVenta() {
           status="success"
           icon={<CheckCircleOutlined style={{ color: "#52c41a" }} />}
           title="¡Compra realizada exitosamente!"
-          subTitle={`Número de venta: ${venta.id} - Fecha: ${new Date(
+          subTitle={`Número de boleta: ${venta.id} - Fecha: ${new Date(
             venta.fechaVenta
           ).toLocaleString("es-CL")}`}
         />
 
-        <Card className="shadow-lg mt-6">
-          <Title level={4}>Detalle de la Compra</Title>
+        {/* BOLETA */}
+        <Card className="shadow-lg mt-6" id="boleta-content">
+          {/* Encabezado de la boleta */}
+          <div className="text-center border-b pb-4 mb-4">
+            <Title level={3} className="!mb-1">Librería El literario sentimental</Title>
+            <Text type="secondary">RUT: 23.232.777-5</Text>
+            <br />
+            <Text type="secondary">Dirección: Av. Enanas chicas 140, Santiago</Text>
+            <br />
+            <Text type="secondary">Teléfono: +56 2 2323 7772</Text>
+            <Divider className="!my-3" />
+            <Title level={4} className="!mb-0">BOLETA ELECTRÓNICA</Title>
+            <Text strong>N° {venta.id.toString().padStart(8, "0")}</Text>
+          </div>
+
+          {/* Datos de la venta */}
+          <div className="mb-4">
+            <Text>
+              <strong>Fecha:</strong>{" "}
+              {new Date(venta.fechaVenta).toLocaleString("es-CL", {
+                year: "numeric",
+                month: "long",
+                day: "numeric",
+                hour: "2-digit",
+                minute: "2-digit",
+              })}
+            </Text>
+          </div>
+
           <Divider />
+
+          <Title level={4}>Detalle de la Compra</Title>
 
           <Table
             dataSource={venta.detalles}
             columns={columns}
             pagination={false}
             rowKey="id"
+            size="small"
           />
 
           <Divider />
 
+          {/* Totales */}
           <div className="flex justify-end">
-            <Space direction="vertical" align="end">
-              <Title level={3} className="!mb-0 text-green-600">
-                Total: ${venta.total.toLocaleString("es-CL")}
-              </Title>
-            </Space>
+            <div className="w-full md:w-1/2">
+              <div className="flex justify-between mb-2">
+                <Text>Subtotal (sin IVA):</Text>
+                <Text strong>
+                  ${subtotalSinIVA.toLocaleString("es-CL", {
+                    minimumFractionDigits: 0,
+                    maximumFractionDigits: 0,
+                  })}
+                </Text>
+              </div>
+
+              <div className="flex justify-between mb-2">
+                <Text>IVA (19%):</Text>
+                <Text strong>
+                  ${totalIVA.toLocaleString("es-CL", {
+                    minimumFractionDigits: 0,
+                    maximumFractionDigits: 0,
+                  })}
+                </Text>
+              </div>
+
+              <Divider className="!my-2" />
+
+              <div className="flex justify-between">
+                <Title level={4} className="!mb-0">
+                  TOTAL:
+                </Title>
+                <Title level={4} className="!mb-0 text-green-600">
+                  ${venta.total.toLocaleString("es-CL")}
+                </Title>
+              </div>
+            </div>
+          </div>
+
+          <Divider />
+
+          <div className="text-center text-gray-500">
+            <Text type="secondary" className="text-xs">
+              ¡Gracias por su compra!
+              <br />
+              Esta boleta es válida como documento tributario electrónico
+            </Text>
           </div>
         </Card>
 
-        <div className="flex justify-center gap-4 mt-8">
+        {/* Botones de acción */}
+        <div className="flex justify-center gap-4 mt-8 print:hidden">
+          <Button
+            size="large"
+            icon={<PrinterOutlined />}
+            onClick={imprimirBoleta}
+          >
+            Imprimir Boleta
+          </Button>
+          
           <Button
             type="primary"
             size="large"
@@ -135,6 +252,27 @@ export default function ConfirmacionVenta() {
           </Button>
         </div>
       </div>
+
+      {/* Estilos para impresión */}
+      <style>{`
+        @media print {
+          body * {
+            visibility: hidden;
+          }
+          #boleta-content, #boleta-content * {
+            visibility: visible;
+          }
+          #boleta-content {
+            position: absolute;
+            left: 0;
+            top: 0;
+            width: 100%;
+          }
+          .print\\:hidden {
+            display: none !important;
+          }
+        }
+      `}</style>
     </div>
   );
 }
